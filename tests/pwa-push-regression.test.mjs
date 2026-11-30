@@ -202,7 +202,8 @@ test('self-assignment suppression retains in-app records and does not suppress a
 
 
 test('dashboard opens Home on a new PWA launch while allowing explicit deep links',()=>{
-  assert.match(dashboard,/function storedView\(\)\{ return "home"; \}/);
+  assert.match(dashboard,/function navigationKey\(key\)\{ return key\+":"\+currentUserId\(\)\+":"\+\(currentOrgId\|\|""\); \}/);
+  assert.match(dashboard,/sessionStorage\.getItem\(navigationKey\(NAV_VIEW_KEY\)\)\|\|"home"/);
   assert.match(dashboard,/showView\("home"\);/);
   assert.match(dashboard,/if\(directActionId\)/);
   assert.match(dashboard,/if\(directReportId\)/);

@@ -7,20 +7,19 @@ const SECRET_KEY=Deno.env.get("TURNSTILE_SECRET_KEY")||"";
 const ENABLED=Deno.env.get("TURNSTILE_ENFORCE")==="true";
 const EXPECTED_HOST=Deno.env.get("TURNSTILE_ALLOWED_HOSTNAME")||"mikelifesfood.github.io";
 const EXPECTED_ORIGIN=Deno.env.get("TURNSTILE_ALLOWED_ORIGIN")||"https://mikelifesfood.github.io";
+const HOST_BY_ORIGIN = new Map([
+  [EXPECTED_ORIGIN, EXPECTED_HOST],
+  ["https://rbh-safety.pages.dev", "rbh-safety.pages.dev"],
+  ["https://safety.rbhinsulation.com", "safety.rbhinsulation.com"],
+]);
 const ACTION="rbh_public_report";
 const CONFIGURED=!!SITE_KEY&&!!SECRET_KEY&&!!SERVICE_KEY&&!!API_BASE;
 const READY=ENABLED&&CONFIGURED;
 const headers={
-  "access-control-allow-origin":EXPECTED_ORIGIN,
   "access-control-allow-methods":"GET,POST,OPTIONS",
   "access-control-allow-headers":"authorization,apikey,content-type,x-client-info",
   "access-control-max-age":"600","vary":"Origin","cache-control":"no-store"
 };
-function reply(status,body,extra={}){
-  return new Response(JSON.stringify(body),{status,headers:{...headers,"content-type":"application/json;charset=utf-8",...extra}});
-}
-function failure(status,code,more={}){return reply(status,{ok:false,code,...more});}
-function allowed(req){const origin=req.headers.get("origin");return !origin||origin===EXPECTED_ORIGIN;}
 function getIp(req){
   // CF-Connecting-IP preferred. Forwarded fallback may be untrusted.
   // Global quotas plus verified Turnstile are essential even if IP is spoofed.
@@ -52,7 +51,7 @@ function isUuid(value){
   return typeof value==="string"&&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
-async function verify(token,ip){
+async function verify(token,ip,expectedHostname){
   const data={secret:SECRET_KEY,response:token,idempotency_key:crypto.randomUUID()};
   if(ip!=="unknown")data.remoteip=ip;
   const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),8000);
@@ -62,15 +61,28 @@ async function verify(token,ip){
       body:JSON.stringify(data),signal:ctrl.signal});
     if(!response.ok)throw Error("SITEVERIFY_UNAVAILABLE");
     const status=await response.json();
-    if(!status.success||status.hostname!==EXPECTED_HOST||status.action!==ACTION)return false;
+    if(!status.success||status.hostname!==expectedHostname||status.action!==ACTION)return false;
     const age=Date.now()-Date.parse(status.challenge_ts||"");
     if(!Number.isFinite(age)||age< -60000||age>300000)return false;
     return true;
   }finally{clearTimeout(timeout)}
 }
 Deno.serve(async req=>{
-  if(!allowed(req))return failure(403,"ORIGIN_NOT_ALLOWED");
-  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+  const origin = req.headers.get("origin");
+  const expectedHostname = origin === null ? EXPECTED_HOST : HOST_BY_ORIGIN.get(origin);
+  const responseHeaders = new Headers(headers);
+  if (origin !== null && expectedHostname) responseHeaders.set("access-control-allow-origin", origin);
+  function reply(status, body, extra = {}) {
+    const jsonHeaders = new Headers(responseHeaders);
+    jsonHeaders.set("content-type", "application/json;charset=utf-8");
+    for (const [key, value] of Object.entries(extra)) jsonHeaders.set(key, String(value));
+    return new Response(JSON.stringify(body), {status, headers: jsonHeaders});
+  }
+  function failure(status, code, more = {}) {
+    return reply(status, {ok:false, code, ...more});
+  }
+  if (!expectedHostname) return failure(403, "ORIGIN_NOT_ALLOWED");
+  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:responseHeaders});
   if(req.method==="GET"){
     // Controlled preview: employees still get legacy intake until ENFORCE=true.
     // A test URL may use ?preview=1 to exercise Siteverify before cutover.
@@ -101,7 +113,7 @@ Deno.serve(async req=>{
       {key:"ip:"+identity+":ten:"+Math.floor(now/600000),max:15},
       {key:"ip:"+identity+":hour:"+Math.floor(now/3600000),max:40}
     ]});
-    if(!await verify(token,ip))return failure(403,"VERIFICATION_FAILED",{retryable:true});
+    if(!await verify(token,ip,expectedHostname))return failure(403,"VERIFICATION_FAILED",{retryable:true});
     const result=await rpc("submit_report",{payload});
     if(!result?.id||!result?.ref_no)throw Error("INVALID_REPORT_RECEIPT");
     return reply(200,{...result,ok:true});
