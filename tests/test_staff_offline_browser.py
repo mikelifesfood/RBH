@@ -141,11 +141,21 @@ class OfflineBrowserTests(unittest.TestCase):
                 sheet.get_by_role("button", name="Upload a paper report").click()
                 paper = page.get_by_role("dialog", name="Upload a paper report")
                 paper.get_by_role("button", name="Take photo").wait_for()
+                for dialog in (paper,):
+                    bounds = dialog.bounding_box()
+                    viewport = page.viewport_size
+                    self.assertAlmostEqual(bounds["x"] + bounds["width"] / 2, viewport["width"] / 2, delta=2)
+                    self.assertAlmostEqual(bounds["y"] + bounds["height"] / 2, viewport["height"] / 2, delta=2)
+                self.assertEqual(paper.get_by_role("button", name="Cancel", exact=True).count(), 0)
+                paper.get_by_role("button", name="Close paper report").click()
+                paper.wait_for(state="hidden")
+                tile.click()
+                sheet.get_by_role("button", name="Upload a paper report").click()
                 page.keyboard.press("Escape")
                 paper.wait_for(state="hidden")
                 self.assertEqual(page.locator(":focus").get_attribute("id"), "homeCreate")
                 tile.click()
-                sheet.get_by_role("button", name="Cancel").click()
+                sheet.get_by_role("button", name="Close report options").click()
                 sheet.wait_for(state="hidden")
                 tile.click()
                 with page.context.expect_page() as popup:
