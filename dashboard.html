@@ -323,24 +323,21 @@
   #homeCreate[aria-haspopup="dialog"] .ac-d{grid-area:2/2}
   #homeCreate[aria-haspopup="dialog"] #homeCreateDigitalDesc{visibility:hidden}
   .report-method-sheet{
-    position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:520px;
-    max-height:calc(100% - 24px);overflow:auto;border:0;border-radius:var(--r-xl) var(--r-xl) 0 0;
-    background:var(--paper);color:var(--ink);padding:20px 16px;
-    padding-bottom:calc(16px + env(safe-area-inset-bottom));box-shadow:var(--shadow-pop)
+    position:fixed;inset:0;margin:auto;width:calc(100% - 32px);max-width:520px;
+    max-height:calc(100% - 32px);overflow:auto;border:0;border-radius:var(--r-xl);
+    background:var(--paper);color:var(--ink);padding:60px 16px 20px;
+    text-align:center;box-shadow:var(--shadow-pop)
   }
-    #reportMethodSheet {
-    inset: 0;
-    margin: auto;
-    width: calc(100% - 32px);
-    max-height: calc(100% - 32px);
-    border-radius: var(--r-xl);
-    padding-bottom: 20px;
-  }
+  @supports (height:100dvh){.report-method-sheet{max-height:calc(100dvh - 32px)}}
   .report-method-sheet::backdrop{background:rgba(0,0,0,.55)}
-  .report-method-sheet h2{font-size:21px;margin:0 0 4px}
-  .report-method-sheet p{margin:0 0 16px;color:var(--muted)}
-  .report-method-sheet .action-card{width:100%;padding:12px;margin-bottom:8px}
-  .report-method-sheet .btn-secondary{width:100%;min-height:44px}
+  .report-method-sheet h2{font-size:21px;margin:0 0 4px;text-align:center}
+  .report-method-sheet p{margin:0 0 16px;color:var(--muted);text-align:center}
+  .report-method-sheet .action-card{width:100%;padding:12px;margin-bottom:8px;grid-template-columns:1fr;justify-items:center;text-align:center;gap:6px}
+  .report-method-sheet .action-card .ac-ic{grid-row:auto}
+  .report-method-sheet .btn-secondary{width:100%;min-height:44px;text-align:center}
+  .report-method-sheet .report-close-form{position:absolute;top:10px;right:12px;margin:0}
+  .report-method-sheet .report-close{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--ink);cursor:pointer}
+  .report-method-sheet .report-close:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   .paper-report-actions{display:grid;gap:8px;margin:12px 0}
   .paper-report-preview{display:block;width:100%;max-height:34vh;object-fit:contain;margin:12px 0}
   .report-method-sheet .paper-report-status{margin:8px 0 12px}
@@ -1903,7 +1900,7 @@
               <span class="ac-t">Upload a paper report</span>
               <span class="ac-d">Take a picture of a completed report and let us fill in the information.</span>
             </button>
-            <form method="dialog"><button class="btn-secondary" id="reportMethodCancel" type="submit">Cancel</button></form>
+            <form method="dialog" class="report-close-form"><button class="report-close" id="reportMethodCancel" type="submit" aria-label="Close report options"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
           </dialog>
           <dialog class="report-method-sheet" id="paperReportSheet" aria-labelledby="paperReportTitle">
             <h2 id="paperReportTitle">Upload a paper report</h2>
@@ -1919,8 +1916,8 @@
             <p class="paper-report-status" id="paperReportStatus" role="status" aria-live="polite"></p>
             <div class="paper-report-actions">
               <button class="btn-secondary" type="button" id="paperReportManual">Complete a digital report</button>
-              <form method="dialog"><button class="btn-secondary" type="submit">Cancel</button></form>
             </div>
+            <form method="dialog" class="report-close-form"><button class="report-close" id="paperReportClose" type="submit" aria-label="Close paper report"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
           </dialog>
           <dialog class="paper-review-dialog" id="paperReviewDialog" aria-label="Review paper safety report">
             <div class="paper-review-toolbar">
