@@ -300,6 +300,18 @@
   .staff-return button:hover,.staff-return button:focus-visible{border-color:var(--red);color:var(--red)}
   .succ-actions .staff-return-success{width:100%;margin-top:6px}
   #staffReturnSuccess[hidden]{display:none!important}
+  .paper-review[hidden],#paperReviewWaiting[hidden],#reportForm[hidden],[data-paper-hidden][hidden]{display:none!important}
+  .paper-review{padding:14px;margin:0 0 16px;border:1px solid #d9c094;border-radius:12px;background:#fff8ea}
+  .paper-review h1{font-size:22px;line-height:1.2;margin:0 0 9px}
+  .paper-review p{margin:0 0 9px}
+  .paper-review details{margin-top:8px}
+  .paper-review summary{cursor:pointer;padding:5px 0}
+  .paper-review img{display:block;max-width:100%;max-height:55vh;object-fit:contain;margin:8px auto 0}
+  .paper-review ul{overflow-wrap:anywhere;padding-left:20px;margin:4px 0}
+  .paper-review-confirm{display:flex;gap:10px;align-items:flex-start;font-weight:650;margin:0 0 12px}
+  .paper-review-confirm input{flex:none;margin-top:4px}
+  .paper-review-required{outline:2px solid #8d5c00;outline-offset:2px}
+  .paper-review select{width:100%;min-height:44px;padding:8px}
 </style>
 </head>
 <body>
@@ -351,7 +363,33 @@
     <button type="button" id="viewSavedReports" class="connection-summary-action" aria-controls="offlineOutbox">Saved reports</button>
   </aside>
 
+  <p id="paperReviewWaiting" class="paper-review" role="status" hidden>Open a paper report from the RBH Safety dashboard.</p>
   <form id="reportForm" novalidate>
+    <section class="paper-review" id="paperReviewPanel" aria-labelledby="paperReviewHeading" hidden>
+      <h1 id="paperReviewHeading" data-en="Review paper safety report" data-es="Revisar reporte de seguridad en papel">Review paper safety report</h1>
+      <p data-en="Information has been extracted from your paper report. Please review and confirm everything is correct before submitting." data-es="Se extrajo información de su reporte en papel. Revise y confirme que toda la información sea correcta antes de enviar.">Information has been extracted from your paper report. Please review and confirm everything is correct before submitting.</p>
+      <p data-en="Your paper report has not been submitted. Your account will be recorded as the submitter." data-es="Su reporte en papel no se ha enviado. Su cuenta quedará registrada como remitente.">Your paper report has not been submitted. Your account will be recorded as the submitter.</p>
+      <details>
+        <summary data-en="View original image" data-es="Ver la imagen original">View original image</summary>
+        <img id="paperReviewImage" alt="Original paper report">
+      </details>
+      <details id="paperReviewFlags" open hidden>
+        <summary data-en="Fields to check against the original" data-es="Campos para verificar con el original">Fields to check against the original</summary>
+        <ul id="paperReviewFlagList"></ul>
+      </details>
+      <label for="paperReviewSite" data-en="Confirm job site" data-es="Confirmar el sitio de trabajo">Confirm job site</label>
+      <select id="paperReviewSite" aria-describedby="paperReviewSiteHelp">
+        <option value="">Select a job site</option>
+        <option value="manual">Enter the site manually or leave it blank</option>
+      </select>
+      <p class="hint" id="paperReviewSiteHelp" data-en="If the site is unlisted, use the existing job-site field below." data-es="Si el sitio no aparece, use el campo de sitio de trabajo a continuación.">If the site is unlisted, use the existing job-site field below.</p>
+      <label for="paperReviewLanguage" data-en="Report language" data-es="Idioma del reporte">Report language</label>
+      <select id="paperReviewLanguage">
+        <option value="">Select the original report language</option>
+        <option value="en">English</option>
+        <option value="es">Español</option>
+      </select>
+    </section>
     <div class="hp-field" aria-hidden="true"><label for="companyWebsite">Leave this field blank</label><input type="text" id="companyWebsite" name="companyWebsite" tabindex="-1" autocomplete="off"></div>
 
     <div class="emergency" role="note">
@@ -488,7 +526,7 @@
       </div>
     </fieldset>
 
-    <fieldset data-step="3">
+    <fieldset data-step="3" id="reportAttachments" data-paper-hidden>
       <legend><span data-i18n="s4_legend">Response</span> <span class="legend-note" data-i18n="dash_opt">— optional</span></legend>
 
       <div class="field">
@@ -556,6 +594,10 @@
     </fieldset>
 
     <div class="actions" id="submitActions">
+      <label id="paperReviewConfirmation" class="paper-review-confirm" data-paper-hidden hidden>
+        <input type="checkbox" id="paperReviewConfirmed">
+        <span data-en="I have reviewed the original report and confirmed the information." data-es="Revisé el reporte original y confirmé la información.">I have reviewed the original report and confirmed the information.</span>
+      </label>
       <button type="submit" class="submit" data-i18n="btn_submit">Send report to the safety team</button>
       <button type="button" id="saveOfflineDraft" class="offline-draft-save" data-en="Save draft on this device" data-es="Guardar borrador en este dispositivo">Save draft on this device</button>
       <p class="queue-privacy" id="offlineSaveHelp" data-en="If you are offline, sending queues the report and photos on this device. You will receive a report number only after the server receives the report." data-es="Sin conexión, el reporte y las fotos quedarán en espera en este dispositivo. Recibirá un número de reporte solo después de que el servidor lo reciba.">If you are offline, sending queues the report and photos on this device. You will receive a report number only after the server receives the report.</p>
@@ -614,6 +656,7 @@
   var SUPA_URL="https://owhkxguiavgxzwvbxevj.supabase.co";
   var SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93aGt4Z3VpYXZneHp3dmJ4ZXZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk1Nzk4ODcsImV4cCI6MjEwNTE1NTg4N30.rBwR7sKelzzyTd6XpFrMIjg5W42TpEO_QefnOxzftrc";
   var _sb=null;
+  var paperReviewMode=new URLSearchParams(window.location.search).get("paperImport")==="1";
   function getClient(){
     if(_sb) return _sb;
     if(window.supabase && window.supabase.createClient){ _sb=window.supabase.createClient(SUPA_URL,SUPA_KEY); }
@@ -1004,6 +1047,7 @@
     if(!desc.value.trim()){ desc.classList.add('err'); document.getElementById('err-desc').classList.add('show'); ok=false; if(!firstBad) firstBad=desc; }
     if(!ok){ if(firstBad) firstBad.scrollIntoView({behavior:'smooth',block:'center'}); return; }
     var reportType=injury.value==='yes'?'Injury / illness':type.value;
+    if(paperReviewMode){ submitPaperReview(reportType); return; }
     var hp=document.getElementById('companyWebsite');
     if(hp && hp.value.trim()){ showSuccess(reportType,null,0); return; }
     submitReport(reportType);
@@ -1090,6 +1134,7 @@
     add('s_inv', val('involved'));
     add('s_imm', val('immediate'));
     add('s_fix', val('suggest'));
+    if(paperReviewMode) add('s_att', offlineLang("Original paper report","Reporte original en papel"));
     if(files.length) add('s_att', files.length+' '+t('s_files')+': '+files.map(function(f){return f.name;}).join(', '));
     add('s_by', val('name')||t('s_anon'));
     add('s_role', val('role'));
@@ -1101,7 +1146,7 @@
 
   var activeQueuedId=null,draftSaveTimer=null,draftRestorePending=false;
   var draftSaveInFlight=Promise.resolve(),draftGeneration=0,draftSaveSuppressed=false;
-  var Q=window.RBHQueue;
+  var Q=paperReviewMode?null:window.RBHQueue;
   if(Q) Q.configure(getClient);
   function offlineLang(en,es){return CUR==='es'?es:en;}
   function snapshotFields(){
@@ -1557,6 +1602,10 @@
     document.getElementById("staffReturnSuccess").hidden=false;
   }
   async function returnToStaffDashboard(){
+    if(paperReviewMode){
+      window.parent.postMessage({type:"rbh-paper-review-home"},window.location.origin);
+      return;
+    }
     if(!staffReturnRequested)return;
     var buttonTop=document.getElementById("staffReturnTop");
     var buttonSuccess=document.getElementById("staffReturnSuccess");
@@ -1638,6 +1687,211 @@
   }
 
 
+  var paperReviewReady=false,paperReviewPending=false,paperReviewType=null,paperReviewUrl=null;
+  var paperReviewLastType=null,paperReviewDone=false,paperReviewRetry=null;
+  var paperReviewSite=document.getElementById("paperReviewSite");
+  var paperReviewLanguage=document.getElementById("paperReviewLanguage");
+  var paperReviewConfirmed=document.getElementById("paperReviewConfirmed");
+  var paperReviewButton=form.querySelector("button.submit");
+
+  function readPaperDraft(message){
+    if(paperReviewReady || !(message.file instanceof File)) return;
+    paperReviewReady=true;
+    var fields=message.fields||{};
+    var list=document.getElementById("paperReviewFlagList");
+    function flag(label,value){
+      var item=document.createElement("li");
+      item.textContent=value?label+": "+value:label;
+      list.appendChild(item);
+    }
+    function textField(key,id,label){
+      var entry=fields[key];
+      if(entry && !entry.needs_review && typeof entry.value==="string"){
+        var control=document.getElementById(id);
+        if(control.tagName==="SELECT" && !Array.from(control.options).some(function(option){return option.value===entry.value;})){
+          flag(label,entry.value);
+        }else{
+          control.value=entry.value;
+        }
+      }else if(entry && (entry.value || entry.needs_review)){
+        flag(label,entry.value || "Blank or unreadable");
+      }
+    }
+    textField("description","description","Description");
+    textField("site_location","location","Location within the site");
+    textField("reporter_name","name","Reporter name");
+    textField("reporter_role","role","Reporter role");
+    textField("reporter_contact","contact","Reporter contact");
+    textField("people_involved","involved","People involved");
+    textField("suggested_fix","suggest","Suggested fix");
+    textField("immediate_action","immediate","Immediate action");
+    // Supplemental entries remain editable in the existing description field.
+    var extra=[];
+    Object.entries({injured_person:"Injured person",injury_details:"Injury details",
+      witnesses:"Witnesses",management_notified_at:"Management notified"}).forEach(function(pair){
+      var entry=fields[pair[0]];
+      if(!entry || !entry.value) return;
+      if(entry.needs_review) flag(pair[1],entry.value);
+      else extra.push(pair[1]+": "+entry.value);
+    });
+    var description=document.getElementById("description");
+    if(description.value && extra.length) description.value+="\n\n"+extra.join("\n");
+    else extra.forEach(function(value){flag(value);});
+    var observed=document.getElementById("observed");
+    observed.value="";
+    var date=fields.observed_at;
+    if(date && date.value){
+      if(!date.needs_review && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(date.value)) {
+        observed.value=date.value.replace(" ","T");
+      }
+      if(!observed.value) flag("Date and time",date.value);
+    }
+    var type=fields.report_type;
+    if(type && type.value){
+      flag("Report type as marked",type.value);
+      if(!type.needs_review && Array.from(form.querySelectorAll('input[name="reportType"]')).some(function(input){return input.value===type.value;})){
+        paperReviewType=type.value;
+      }
+    }
+    // The person reviewing always decides whether the event involved an injury.
+    flag("Confirm whether anyone was hurt or made sick");
+    if(!description.value) flag("Enter a description of what happened");
+    if(!paperReviewType) flag("Confirm the report type if nobody was hurt or made sick");
+    var originalLanguage=fields.report_language;
+    if(originalLanguage && !originalLanguage.needs_review && ["en","es"].includes(originalLanguage.value)){
+      paperReviewLanguage.value=originalLanguage.value;
+    }
+    var siteEntry=fields.job_site;
+    if(siteEntry && siteEntry.value){
+      if(!siteEntry.needs_review) site.value=siteEntry.value;
+      flag("Job site as written",siteEntry.value);
+    }else{
+      flag("Confirm the job site if it is known");
+    }
+    var sites=Array.isArray(message.sites)?message.sites:[];
+    sites.forEach(function(row){
+      var option=document.createElement("option");
+      option.value=row.id;
+      option.textContent=row.address?row.name+" · "+row.address:row.name;
+      option.dataset.address=row.address||row.name;
+      paperReviewSite.appendChild(option);
+    });
+    paperReviewSite.addEventListener("change",function(){
+      var selected=paperReviewSite.selectedOptions[0];
+      if(selected && selected.dataset.address) site.value=selected.dataset.address;
+      paperReviewSite.classList.toggle("paper-review-required",!paperReviewSite.value);
+    });
+    site.addEventListener("input",function(){paperReviewSite.value="manual";});
+    form.addEventListener("change",function(event){
+      if(event.target.name!=="injury" || !paperReviewType) return;
+      var suggested=paperReviewType;
+      paperReviewType=null;
+      if(event.target.value==="no"){
+        Array.from(form.querySelectorAll('input[name="reportType"]')).forEach(function(input){input.checked=input.value===suggested;});
+      }
+      refreshPaperRequirementStyles();
+    });
+    paperReviewUrl=URL.createObjectURL(message.file);
+    document.getElementById("paperReviewImage").src=paperReviewUrl;
+    document.getElementById("paperReviewFlags").hidden=!list.childElementCount;
+    document.getElementById("paperReviewWaiting").hidden=true;
+    form.hidden=false;
+    refreshPaperRequirementStyles();
+  }
+
+  function refreshPaperRequirementStyles(){
+    document.getElementById("description").classList.toggle("paper-review-required",!val("description"));
+    document.getElementById("injuryGroup").classList.toggle("paper-review-required",!radio("injury"));
+    document.getElementById("typeGroup").classList.toggle("paper-review-required",radio("injury")==="no"&&!radio("reportType"));
+    paperReviewSite.classList.toggle("paper-review-required",!paperReviewSite.value);
+    paperReviewLanguage.classList.toggle("paper-review-required",!paperReviewLanguage.value);
+    var ready=paperReviewReady&&!paperReviewPending&&!paperReviewDone&&paperReviewConfirmed.checked&&
+      val("description")&&radio("injury")&&(radio("injury")==="yes"||radio("reportType"))&&paperReviewSite.value&&paperReviewLanguage.value;
+    paperReviewButton.disabled=!ready;
+  }
+
+  function lockPaperReviewFields(locked){
+    form.querySelectorAll("fieldset").forEach(function(fieldset){fieldset.disabled=locked;});
+    paperReviewSite.disabled=locked;
+    paperReviewLanguage.disabled=locked;
+  }
+
+  function submitPaperReview(type){
+    if(!paperReviewReady || paperReviewPending || paperReviewDone || !paperReviewConfirmed.checked || !paperReviewSite.value || !paperReviewLanguage.value) return;
+    if(navigator.onLine===false){
+      sendErr.textContent=offlineLang("Connect to the internet before submitting this paper report.","Conéctese a Internet antes de enviar este reporte en papel.");
+      sendErr.classList.add("show");
+      return;
+    }
+    var chosenSite=paperReviewSite.value==="manual"?null:paperReviewSite.value;
+    var payload=buildPayload(type);
+    payload.language=paperReviewLanguage.value;
+    delete payload.site_code;
+    if(paperReviewRetry){
+      type=paperReviewRetry.type;
+      payload=paperReviewRetry.payload;
+      chosenSite=paperReviewRetry.site;
+    }
+    paperReviewPending=true;
+    lockPaperReviewFields(true);
+    paperReviewLastType=type;
+    paperReviewRetry={type:type,payload:payload,site:chosenSite};
+    refreshPaperRequirementStyles();
+    window.parent.postMessage({type:"rbh-paper-review-submit",confirmed:true,payload:payload,site:chosenSite},window.location.origin);
+  }
+
+  function initializePaperReview(){
+    form.hidden=true;
+    document.getElementById("paperReviewWaiting").hidden=false;
+    document.querySelectorAll(".titlebar,.app-intro,.anon-note,#connectionSummary,#reportAttachments,#saveOfflineDraft,#offlineSaveHelp,#againBtn").forEach(function(element){
+      element.setAttribute("data-paper-hidden","");
+      element.hidden=true;
+    });
+    if(window.parent===window) return;
+    document.getElementById("paperReviewWaiting").textContent="Loading paper report for review…";
+    document.getElementById("paperReviewPanel").hidden=false;
+    document.getElementById("paperReviewConfirmation").hidden=false;
+    document.getElementById("staffReturnSuccess").hidden=false;
+    function updatePaperReview(event){
+      if(event.target!==paperReviewConfirmed && !paperReviewRetry) paperReviewConfirmed.checked=false;
+      refreshPaperRequirementStyles();
+    }
+    form.addEventListener("input",updatePaperReview);
+    form.addEventListener("change",updatePaperReview);
+    window.addEventListener("message",function(event){
+      if(event.origin!==window.location.origin || event.source!==window.parent || !event.data) return;
+      var message=event.data;
+      if(message.type==="rbh-paper-review-draft"){
+        readPaperDraft(message);
+      }else if(message.type==="rbh-paper-review-error" && paperReviewPending){
+        paperReviewPending=false;
+        var uncertain=message.code==="IMPORT_UNAVAILABLE";
+        if(!uncertain){
+          paperReviewRetry=null;
+          lockPaperReviewFields(false);
+        }
+        sendErr.textContent=uncertain?
+          offlineLang("A submission receipt could not be confirmed. Retry to check these same details.","No se pudo confirmar el recibo. Reintente para comprobar estos mismos datos."):
+          (message.code==="IMPORT_EXPIRED" || message.code==="IMPORT_NOT_FOUND")?
+            offlineLang("This import has expired. Return to Home and scan the report again.","Esta importación caducó. Vuelva al inicio y escanee el reporte de nuevo."):
+            offlineLang("The report could not be submitted. Review the information and try again.","No se pudo enviar el reporte. Revise la información e inténtelo de nuevo.");
+        sendErr.classList.add("show");
+        refreshPaperRequirementStyles();
+      }else if(message.type==="rbh-paper-review-submitted" && paperReviewPending && Number.isSafeInteger(message.ref)){
+        paperReviewPending=false;
+        paperReviewDone=true;
+        paperReviewRetry=null;
+        if(paperReviewUrl) URL.revokeObjectURL(paperReviewUrl);
+        paperReviewUrl=null;
+        showSuccess(paperReviewLastType,message.ref,0);
+      }
+    });
+    window.addEventListener("pagehide",function(){
+      if(paperReviewUrl) URL.revokeObjectURL(paperReviewUrl);
+    });
+    window.parent.postMessage({type:"rbh-paper-review-ready"},window.location.origin);
+  }
+
   function prefillAddressFromUrl(){
     try{
       var p=new URLSearchParams(window.location.search), q=p.get('address')||((p.get('site')||'').match(/^[a-f0-9]{32}$/)?'':p.get('site'));
@@ -1647,7 +1901,12 @@
 
   /* ---------------- Init: auto-detect Spanish ---------------- */
   var pref=(navigator.language||navigator.userLanguage||'en').toLowerCase();
-  setLang(pref.indexOf('es')===0 ? 'es' : 'en'); prefillAddressFromUrl();
+  setLang(pref.indexOf('es')===0 ? 'es' : 'en');
+  if(paperReviewMode){
+    initializePaperReview();
+    return;
+  }
+  prefillAddressFromUrl();
   refreshConnectionSummary([]);
   loadQrSite().then(function(){
     return restoreDraftFromDevice();

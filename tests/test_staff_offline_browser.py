@@ -5,19 +5,21 @@ Run: python -m unittest discover -s tests -p 'test_staff_offline_browser.py'
 import base64
 import functools
 import http.server
+import json
+import re
 import socketserver
 import socket
 import threading
 import unittest
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8765
 BASE = f"http://127.0.0.1:{PORT}"
 PASS = "long-demo-passphrase-2026"
 EMAIL = "offline-tester@example.invalid"
-PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAF0lEQVR4nGP89uIMAyHARFDFqKIBUAQAsHYCwl0jkD0AAAAASUVORK5CYII=")
 DASHBOARD_NETWORK_BLOCKED = threading.Event()
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args): pass
@@ -28,6 +30,19 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
             self.connection.close()
             return
         super().do_GET()
+
+    def do_POST(self):
+        fixture = getattr(self.server, "paper_import_fixture", None)
+        if not fixture or self.path not in ("/functions/v1/extract-safety-report", "/functions/v1/submit-paper-report"):
+            self.send_error(404)
+            return
+        status, data = fixture(self.path, self.headers, self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        payload = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
 class OfflineBrowserTests(unittest.TestCase):
     @classmethod
@@ -54,7 +69,198 @@ class OfflineBrowserTests(unittest.TestCase):
 
     def tearDown(self):
         DASHBOARD_NETWORK_BLOCKED.clear()
+        self.server.paper_import_fixture = None
         self.context.close()
+
+    def open_report_selector_dashboard(self, role, *, device=None, enabled=True, standalone=False, active=True):
+        context = self.browser.new_context(**(self.playwright.devices[device] if device else {}))
+        self.addCleanup(context.close)
+        profile = {
+            "id": "fixture-user", "app_role": role, "full_name": "Fictional Tester",
+            "organization_id": "fixture-org", "is_active": active,
+        }
+        fixture = """
+            window.supabase = {createClient() {
+              const profile = PROFILE;
+              const session = {user: {id: profile.id, email: 'tester@example.invalid'}};
+              function query(data) {
+                return new Proxy({}, {get(_, property) {
+                  if (property === 'then') return resolve => Promise.resolve({data}).then(resolve);
+                  if (property === 'maybeSingle' || property === 'single') return () => query(data[0] || null);
+                  return () => query(data);
+                }});
+              }
+              return {
+                auth: {getSession: async () => ({data: {session}}), onAuthStateChange() {}},
+                from: table => query(table === 'profiles' ? [profile] : []),
+                rpc: async name => ({data: name === 'rbh_current_user_active' ? true : null}),
+              };
+            }};
+        """.replace("PROFILE", json.dumps(profile))
+
+        def serve(route):
+            url = route.request.url
+            if "supabase-js@" in url:
+                route.fulfill(body=fixture, content_type="application/javascript")
+            elif url.startswith(BASE + "/dashboard.html"):
+                dashboard = (ROOT / "dashboard.html").read_text()
+                dashboard = re.sub(r'var SUPA_URL="https://[^"]+";', f'var SUPA_URL="{BASE}";', dashboard, count=1)
+                self.assertIn("const paperReportImportEnabled=false;", dashboard)
+                if enabled:
+                    dashboard = dashboard.replace("const paperReportImportEnabled=false;", "const paperReportImportEnabled=true;")
+                route.fulfill(body=dashboard, content_type="text/html")
+            elif url.startswith(BASE + "/"):
+                route.continue_()
+            else:
+                route.abort()
+
+        context.route("**/*", serve)
+        if standalone:
+            context.add_init_script("Object.defineProperty(navigator, 'standalone', {value: true});")
+        page = context.new_page()
+        page.goto(BASE + "/dashboard.html")
+        page.locator("#homeCreate").wait_for()
+        return page
+
+    def test_paper_report_selector_on_mobile_for_authorized_roles(self):
+        for device, role in [("iPhone 13", "admin"), ("Pixel 7", "safety_manager")]:
+            with self.subTest(device=device, role=role):
+                page = self.open_report_selector_dashboard(role, device=device)
+                tile = page.locator("#homeCreate")
+                baseline = self.open_report_selector_dashboard(role, device=device, enabled=False)
+                self.assertEqual(tile.bounding_box(), baseline.locator("#homeCreate").bounding_box())
+                sheet = page.get_by_role("dialog", name="Submit a safety report")
+                self.assertTrue(page.get_by_text("Create a new report or upload a paper copy.").is_visible())
+                tile.click()
+                sheet.wait_for()
+                self.assertEqual(page.locator(":focus").get_attribute("id"), "reportMethodDigital")
+                page.keyboard.press("Shift+Tab")
+                self.assertEqual(page.locator(":focus").get_attribute("id"), "reportMethodCancel")
+                page.keyboard.press("Tab")
+                self.assertEqual(page.locator(":focus").get_attribute("id"), "reportMethodDigital")
+                sheet.get_by_role("button", name="Upload a paper report").click()
+                paper = page.get_by_role("dialog", name="Upload a paper report")
+                paper.get_by_role("button", name="Take photo").wait_for()
+                page.keyboard.press("Escape")
+                paper.wait_for(state="hidden")
+                self.assertEqual(page.locator(":focus").get_attribute("id"), "homeCreate")
+                tile.click()
+                sheet.get_by_role("button", name="Cancel").click()
+                sheet.wait_for(state="hidden")
+                tile.click()
+                with page.context.expect_page() as popup:
+                    sheet.get_by_role("button", name="Complete a digital report").click()
+                popup.value.wait_for_url(BASE + "/index.html?from=dashboard")
+
+    def test_paper_report_capture_retries_without_creating_a_report(self):
+        page = self.open_report_selector_dashboard("admin", device="Pixel 7")
+        scans, submissions = [], []
+        def fixture(path, headers, body):
+            nonce = headers.get("x-import-id")
+            if path.endswith("/extract-safety-report"):
+                scans.append((nonce, body))
+                if len(scans) == 1:
+                    return 502, {"code": "READ_FAILED"}
+                return 200, {"draft": {
+                    "description": {"value": "Derrame ficticio junto a la entrada.", "needs_review": False},
+                    "report_type": {"value": "Unsafe condition", "needs_review": False},
+                    "report_language": {"value": "es", "needs_review": False},
+                    "reporter_contact": {"value": "unclear", "needs_review": True},
+                }, "import_id": nonce}
+            submissions.append((nonce, body))
+            if len(submissions) == 1:
+                return 503, {"code": "IMPORT_UNAVAILABLE"}
+            return 200, {"id": "fixture-123", "ref_no": 410, "duplicate": True}
+
+        self.server.paper_import_fixture = fixture
+        page.locator("#homeCreate").click()
+        page.get_by_role("button", name="Upload a paper report").click()
+        paper = page.get_by_role("dialog", name="Upload a paper report")
+        page.locator("#paperReportLibrary").set_input_files({
+            "name": "fictional-report.png", "mimeType": "image/png", "buffer": PNG
+        })
+        paper.get_by_role("img", name="Original paper report preview").wait_for()
+        self.assertEqual(scans, [])
+        paper.get_by_role("button", name="Read report").click()
+        paper.get_by_role("button", name="Retry reading report").click()
+        review = page.frame_locator("#paperReviewFrame")
+        review.get_by_text("Your paper report has not been submitted.", exact=False).wait_for()
+        self.assertEqual(len({nonce for nonce, _ in scans}), 2)
+        self.assertTrue(all(body.startswith(b"\xff\xd8\xff") for _, body in scans))
+        self.assertEqual(review.locator("#description").input_value(), "Derrame ficticio junto a la entrada.")
+        self.assertEqual(review.locator("#contact").input_value(), "")
+        self.assertEqual(review.locator("#observed").input_value(), "")
+        self.assertEqual(review.locator("#paperReviewLanguage").input_value(), "es")
+        review.get_by_text("Reporter contact: unclear", exact=True).wait_for()
+        review.get_by_text("View original image", exact=True).click()
+        review.get_by_role("img", name="Original paper report", exact=True).wait_for()
+
+        submit_button = review.get_by_role("button", name="Send report to the safety team")
+        self.assertTrue(submit_button.is_disabled())
+        review.locator("#description").fill("Derrame ficticio revisado junto a la entrada.")
+        review.locator('input[name="injury"][value="no"]').check()
+        self.assertEqual(review.locator('input[name="reportType"]:checked').input_value(), "Unsafe condition")
+        review.locator("#paperReviewSite").select_option("manual")
+        self.assertTrue(submit_button.is_disabled())
+        self.assertEqual(submissions, [])
+        review.locator("#paperReviewConfirmed").check()
+        submit_button.click()
+        review.get_by_text("A submission receipt could not be confirmed.", exact=False).wait_for()
+        self.assertEqual(len(submissions), 1)
+        self.assertTrue(review.locator("#description").is_disabled())
+        submit_button.click()
+        review.locator("#succRef").get_by_text("#410").wait_for()
+        self.assertEqual(len(submissions), 2)
+        for nonce, body in submissions:
+            self.assertEqual(nonce, scans[-1][0])
+            self.assertIn(b"Derrame ficticio revisado junto a la entrada.", body)
+            self.assertIn(b'"language":"es"', body)
+            self.assertIn(b"fictional-report.png", body)
+            self.assertIn(PNG, body)
+        page.get_by_role("button", name="Back to Home", exact=True).click()
+        page.locator("#paperReviewDialog").wait_for(state="hidden")
+        self.assertTrue(page.locator("#homeCreate").is_visible())
+
+    def test_report_selector_preserves_existing_direct_routes(self):
+        cases = [
+            ("admin", "iPhone 13", False, False, True),
+            ("supervisor", "iPhone 13", True, True, True),
+            ("safety_advisor", "Pixel 7", True, False, True),
+            ("read_only", "Pixel 7", True, False, True),
+            ("admin", None, True, False, True),
+            ("admin", "Pixel 7", True, False, False),
+        ]
+        for role, device, enabled, standalone, active in cases:
+            with self.subTest(role=role, device=device, enabled=enabled, active=active):
+                page = self.open_report_selector_dashboard(
+                    role, device=device, enabled=enabled, standalone=standalone, active=active
+                )
+                tile = page.locator("#homeCreate")
+                self.assertIsNone(tile.get_attribute("aria-haspopup"))
+                if standalone:
+                    tile.click()
+                    page.wait_for_url(BASE + "/index.html?from=dashboard")
+                elif device:
+                    with page.context.expect_page() as popup:
+                        tile.click()
+                    popup.value.wait_for_url(BASE + "/index.html?from=dashboard")
+                else:
+                    opened = tile.evaluate("""tile => {
+                        let opened;
+                        const open = window.open;
+                        window.open = (...args) => { opened = args; };
+                        try { tile.click(); } finally { window.open = open; }
+                        return opened;
+                    }""")
+                    self.assertEqual(opened, [BASE + "/index.html?from=dashboard", "_blank", "noopener"])
+                self.assertEqual(page.locator("#reportMethodSheet[open]").count(), 0)
+
+    def test_report_selector_digital_choice_stays_in_installed_pwa(self):
+        page = self.open_report_selector_dashboard("admin", device="iPhone 13", standalone=True)
+        page.locator("#homeCreate").click()
+        page.get_by_role("button", name="Complete a digital report").click()
+        page.wait_for_url(BASE + "/index.html?from=dashboard")
+        self.assertEqual(len(page.context.pages), 1)
 
     def enroll(self):
         self.page.evaluate("""async ({email,passphrase})=>{
@@ -91,7 +297,7 @@ class OfflineBrowserTests(unittest.TestCase):
         }])
         self.page.locator("#saveDraft").click()
         self.page.get_by_text("Saved on this device — NOT submitted to RBH.").wait_for()
-        self.assertIn("1 photo(s)",self.page.locator("#evidenceCount").inner_text())
+        expect(self.page.locator("#evidenceCount")).to_contain_text("1 photo(s)")
         self.page.evaluate("""async()=>{
           await navigator.serviceWorker.register('./sw.js',{scope:'./'});
           await navigator.serviceWorker.ready;
@@ -116,7 +322,7 @@ class OfflineBrowserTests(unittest.TestCase):
                 draft,error,unlocked:s.isUnlocked()};
             }""")
             self.fail("RESTORE_DIAGNOSTIC: "+repr(details))
-        self.assertIn("1 photo(s)",self.page.locator("#evidenceCount").inner_text())
+        expect(self.page.locator("#evidenceCount")).to_contain_text("1 photo(s)")
         self.page.evaluate("""async()=>{
           const f=window.TeamWorktStaffOfflineFoundation;
           const scope={organizationId:'org-1',userId:'user-1',reportId:'report-123',

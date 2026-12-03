@@ -202,7 +202,18 @@ test('self-assignment suppression retains in-app records and does not suppress a
 
 
 test('dashboard opens Home on a new PWA launch while allowing explicit deep links',()=>{
-  assert.match(dashboard,/function storedView\(\)\{ return "home"; \}/);
+  const navigation=dashboard.match(/function navigationKey[\s\S]+?(?=  function storeView)/)?.[0];
+  assert.ok(navigation,'dashboard exposes its scoped navigation restoration');
+  const storage=new Map([['view:staff-1:rbh','records']]);
+  function readView(user,company,getItem=key=>storage.get(key)){
+    return vm.runInNewContext(navigation+'\nstoredView()',{
+      NAV_VIEW_KEY:'view',currentUserId:()=>user,currentOrgId:company,sessionStorage:{getItem}
+    });
+  }
+  assert.equal(readView('staff-1','rbh'),'records');
+  assert.equal(readView('staff-2','rbh'),'home');
+  assert.equal(readView('staff-1','other-company'),'home');
+  assert.equal(readView('staff-1','rbh',()=>{throw new Error('storage denied');}),'home');
   assert.match(dashboard,/showView\("home"\);/);
   assert.match(dashboard,/if\(directActionId\)/);
   assert.match(dashboard,/if\(directReportId\)/);
