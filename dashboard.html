@@ -1815,6 +1815,33 @@
     .jobsite-actions{grid-template-columns:1fr}
   }
 
+  /* Mobile home: prioritize work; retain the desktop stat strip and all filters. */
+  .home-overview-toggle{display:none}
+  @media(max-width:820px){
+    #view-home:not([hidden]){display:flex;flex-direction:column;min-width:0}
+    #view-home .home-hero{margin-bottom:14px;gap:8px}
+    #view-home .home-hero h1{font-size:clamp(26px,7vw,34px);line-height:1.08;margin-bottom:4px}
+    #view-home .home-hero p{font-size:13px;line-height:1.35}
+    #view-home .home-kicker{font-size:12px;margin-bottom:3px}
+    #view-home .home-actions{grid-template-columns:1fr;gap:10px;margin-bottom:14px}
+    #view-home .home-actions .action-card{padding:14px 16px;gap:2px 12px}
+    #view-home .home-actions .ac-ic{width:40px;height:40px}
+    #view-home .home-actions .ac-t{font-size:16px}
+    #view-home .home-actions .ac-d{font-size:13px;line-height:1.35}
+    #view-home .attention-grid{gap:12px;margin-bottom:14px}
+    #view-home .home-overview-toggle{order:1;display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 16px;margin:0 0 12px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--paper);color:var(--ink);font:750 15px var(--sans);text-align:left;cursor:pointer}
+    #view-home .home-overview-toggle svg{width:20px;height:20px;flex:none;transition:transform .15s}
+    #view-home .home-overview-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+    #view-home .home-overview-toggle:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+    #view-home .home-stats{order:2;margin-bottom:14px}
+    #view-home .home-overview-toggle[aria-expanded="false"] + .home-stats{display:none}
+    #view-home .home-stats .hs{padding:12px 14px}
+    #view-home .home-stats .hs-n{font-size:32px}
+    #view-home .home-stats .hs-k{font-size:12px;margin-top:4px}
+    #view-home #safetyPulse{order:3}
+  }
+  @media(prefers-reduced-motion:reduce){.home-overview-toggle svg{transition:none}}
+
 </style>
 </head>
 <body>
@@ -1940,6 +1967,7 @@
             <iframe id="paperReviewFrame" title="Safety report review"></iframe>
           </dialog>
           <div class="home-panel" id="ownershipInbox" hidden style="margin-bottom:16px"><div class="hp-head"><span class="hp-title">Report transfers awaiting your decision</span></div><div id="ownershipRequestList" class="attention-list"></div></div>
+          <button class="home-overview-toggle" id="homeOverviewToggle" type="button" aria-expanded="false" aria-controls="homeStats"><span>Safety overview</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <div class="home-stats" id="homeStats"></div>
           <div class="attention-grid">
             <div class="home-panel"><div class="hp-head"><span class="hp-title">Needs your attention</span><button class="hp-link" data-view="records" type="button">Open inbox</button></div><div id="homeAttention" class="attention-list"></div></div>
@@ -11057,6 +11085,10 @@
   var _ptType=$("pulseTrendType"); if(_ptType)_ptType.addEventListener("change",function(){if(pulseTrendFilter){pulseTrendFilter.reportType=this.value;applyFilters();}});
   var _ptDays=$("pulseTrendDays"); if(_ptDays)_ptDays.addEventListener("change",function(){if(pulseTrendFilter){pulseTrendFilter.days=Number(this.value)||90;applyFilters();}});
   var _ptClear=$("pulseTrendClear"); if(_ptClear)_ptClear.addEventListener("click",function(){pulseTrendFilter=null;syncPulseTrendToolbar();setQuickFilter("all");});
+  var homeOverviewToggle=$("homeOverviewToggle");
+  if(homeOverviewToggle) homeOverviewToggle.addEventListener("click",function(){
+    this.setAttribute("aria-expanded",this.getAttribute("aria-expanded")==="true"?"false":"true");
+  });
   var _ho=$("homeOpen"); if(_ho) _ho.addEventListener("click", function(){ if(currentRole!=="read_only"&&currentRole!=="safety_advisor") showView("mywork"); else { var sf=$("statusFilter"); if(sf) sf.value="open"; showView("records"); applyFilters(); } });
   function canChooseReportMethod(){
     return paperReportImportEnabled && paperReportMobile.matches && !!currentSession &&
