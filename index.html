@@ -1753,10 +1753,23 @@
         paperReviewType=type.value;
       }
     }
-    // The person reviewing always decides whether the event involved an injury.
-    flag("Confirm whether anyone was hurt or made sick");
+    function paperChoice(key, controls, label){
+      var entry=fields[key];
+      var value=entry && entry.needs_review===false ? entry.value : null;
+      var selected=Array.from(controls).find(function(el){return el.value && el.value===value;});
+      Array.from(controls).forEach(function(el){
+        if(el.tagName==="OPTION") el.selected=el===selected || (!selected && !el.value);
+        else el.checked=el===selected;
+      });
+      if(!selected) flag(label);
+      return selected;
+    }
+    var injuryChoice=paperChoice("injury_status",form.querySelectorAll('input[name="injury"]'),
+      "Confirm whether anyone was hurt or made sick");
+    paperChoice("hazard_type",document.getElementById("hazard").options,"Review type of hazard");
+    paperChoice("potential_severity",form.querySelectorAll('input[name="severity"]'),"Review potential severity");
     if(!description.value) flag("Enter a description of what happened");
-    if(!paperReviewType) flag("Confirm the report type if nobody was hurt or made sick");
+    if(!paperReviewType && (!injuryChoice || injuryChoice.value==="no")) flag("Confirm the report type if nobody was hurt or made sick");
     var originalLanguage=fields.report_language;
     if(originalLanguage && !originalLanguage.needs_review && ["en","es"].includes(originalLanguage.value)){
       paperReviewLanguage.value=originalLanguage.value;
@@ -1791,6 +1804,8 @@
       }
       refreshPaperRequirementStyles();
     });
+    if(injuryChoice) injuryChoice.dispatchEvent(new Event("change",{bubbles:true}));
+    else syncInjuryState();
     paperReviewUrl=URL.createObjectURL(message.file);
     document.getElementById("paperReviewImage").src=paperReviewUrl;
     document.getElementById("paperReviewFlags").hidden=!list.childElementCount;
